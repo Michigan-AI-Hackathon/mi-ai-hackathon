@@ -35,13 +35,19 @@ export default function LoginForm() {
     // Judges added by an organizer may use a non-school email and land in the judge area.
     let to = next;
     let judge = false;
+    let organizer = false;
     if (!schools?.length) {
-      const { data: isJudge } = await supabase.rpc("judge_invited", { p_email: clean });
+      const [{ data: isJudge }, { data: isOrganizer }] = await Promise.all([
+        supabase.rpc("judge_invited", { p_email: clean }),
+        supabase.rpc("organizer_invited", { p_email: clean }),
+      ]);
       judge = !!isJudge;
+      organizer = !!isOrganizer;
       if (judge && !params.get("next")) to = "/judge";
+      if (organizer && !params.get("next")) to = "/admin";
     }
     setDest(to);
-    if (!schools?.length && !judge) {
+    if (!schools?.length && !judge && !organizer) {
       setBusy(false);
       return setError(`@${clean.split("@")[1]} isn't on our list of Michigan schools. Use your school email. If your school is missing, email aihackathonumich@gmail.com.`);
     }
