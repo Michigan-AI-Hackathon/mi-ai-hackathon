@@ -36,7 +36,7 @@ export default async function CheckInPage({ searchParams }: { searchParams: Prom
   } else if (!t || !/^[a-f0-9]{16,64}$/i.test(t)) {
     body = <StatusScreen tone="info" title="Scan the QR code at the venue" text="Open your phone camera, point it at the organizers' check-in QR code, and tap the link. You'll be checked in right away." href="/dashboard" cta="Dashboard" />;
   } else if (settings?.require_payment !== false && !profile.paid_at) {
-    body = <StatusScreen tone="warn" title="Registration fee not paid" text="Pay the fee to check in. After paying, scan the venue QR code again." href="/dashboard" cta="Pay now" />;
+    body = <StatusScreen tone="warn" title="Registration fee not paid" text="Pay the fee to check in. After paying, scan the venue QR code again." href="/register/pay" cta="Pay now" />;
   } else {
     body = <AutoCheckIn token={t} name={first} team={team} />;
   }

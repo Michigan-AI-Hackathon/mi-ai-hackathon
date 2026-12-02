@@ -81,7 +81,7 @@ export async function saveProfile(_prev: ActionResult, form: FormData): Promise<
   const { error } = await supabase.from("profiles").update(update).eq("id", user.id);
   if (error) return { error: msg(error) };
   revalidatePath("/", "layout");
-  if (!current?.onboarded_at) redirect(safeNext(String(form.get("next") ?? "")) ?? "/dashboard?welcome=1");
+  if (!current?.onboarded_at) redirect(safeNext(String(form.get("next") ?? "")) ?? "/register/pay");
   return { ok: "Profile saved." };
 }
 
@@ -102,7 +102,7 @@ export async function startCheckout() {
     const { error } = await createAdminClient().rpc("claim_sponsored_registration", { p_user: user.id, p_base_cents: fee.cents });
     if (error) {
       console.error("Sponsored claim failed:", error.message);
-      redirect("/dashboard?sponsor=changed");
+      redirect("/register/pay?sponsor=changed");
     }
     revalidatePath("/", "layout");
     redirect("/dashboard?claimed=1");
@@ -115,7 +115,7 @@ export async function startCheckout() {
     const { data, error } = await createAdminClient().rpc("reserve_partial_sponsorship", { p_user: user.id, p_base_cents: fee.cents });
     if (error) {
       console.error("Sponsorship reservation failed:", error.message);
-      redirect("/dashboard?sponsor=changed");
+      redirect("/register/pay?sponsor=changed");
     }
     sp = (data as ReservedSponsorship | null) ?? { subsidy_pct: 0 };
     quote = priceFor(fee.cents, sp.subsidy_pct);
@@ -151,8 +151,8 @@ export async function startCheckout() {
         },
       },
     }],
-    success_url: `${origin}/dashboard?paid=1`,
-    cancel_url: `${origin}/dashboard`,
+    success_url: `${origin}/register/pay?paid=1`,
+    cancel_url: `${origin}/register/pay`,
   });
   redirect(session.url!);
 }

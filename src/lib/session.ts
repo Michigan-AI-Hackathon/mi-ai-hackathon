@@ -13,7 +13,8 @@ export type Profile = {
 };
 
 // Signed-in student + their profile. Sends them to login/onboarding if needed.
-export async function requireStudent({ allowNotOnboarded = false } = {}) {
+// Students also have to pay before they reach the rest of the site (unless organizers turned payment off).
+export async function requireStudent({ allowNotOnboarded = false, allowUnpaid = false } = {}) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
@@ -25,6 +26,10 @@ export async function requireStudent({ allowNotOnboarded = false } = {}) {
     const { data: judge } = await supabase.rpc("judge_me");
     if (judge) redirect("/judge");
     redirect("/onboarding");
+  }
+  if (!allowUnpaid && !allowNotOnboarded && !profile.paid_at && !profile.is_admin) {
+    const { data: settings } = await supabase.from("app_settings").select("require_payment").single();
+    if (settings?.require_payment !== false) redirect("/register/pay");
   }
   return { supabase, user, profile };
 }
