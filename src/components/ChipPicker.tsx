@@ -6,7 +6,13 @@ export default function ChipPicker({ name, suggestions, initial = [], max = 8, p
   name: string; suggestions: readonly string[]; initial?: string[]; max?: number; placeholder?: string; onChange?: (v: string[]) => void;
 }) {
   const [selected, setSelectedRaw] = useState<string[]>(initial);
-  const setSelected = (v: string[] | ((s: string[]) => string[])) => setSelectedRaw((s) => { const n = typeof v === "function" ? v(s) : v; onChange?.(n); return n; });
+  // Work out the new list first, then tell the parent: calling onChange inside a state updater
+  // updates the parent while React is rendering this component.
+  const setSelected = (v: string[] | ((s: string[]) => string[])) => {
+    const n = typeof v === "function" ? v(selected) : v;
+    setSelectedRaw(n);
+    onChange?.(n);
+  };
   const [draft, setDraft] = useState("");
   const options = Array.from(new Set([...suggestions, ...selected]));
   const toggle = (v: string) =>

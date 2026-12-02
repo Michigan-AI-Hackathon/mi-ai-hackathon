@@ -27,14 +27,17 @@ function Step({ n, done, current, title, last, children }: { n: number; done: bo
   );
 }
 
-function TeamPathChoice() {
+function TeamPathChoice({ current }: { current: "place_me" | "own_team" | "have" | null }) {
+  const options = [["place_me", "Automated team matching"], ["own_team", "I'll find my own"], ["have", "I already have teammates"]] as const;
   return (
     <div className="mt-5 border-t border-line pt-5">
       <h3 className="font-heading text-lg font-semibold">How would you like to find a team?</h3>
       <div className="mt-3 grid gap-2 sm:grid-cols-3">
-        <form action={chooseTeamPath.bind(null, "place_me")}><button className="btn-secondary h-full w-full text-left">Automated team matching</button></form>
-        <form action={chooseTeamPath.bind(null, "own_team")}><button className="btn-secondary h-full w-full text-left">I&apos;ll find my own</button></form>
-        <form action={chooseTeamPath.bind(null, "have")}><button className="btn-secondary h-full w-full text-left">I already have teammates</button></form>
+        {options.map(([v, label]) => (
+          <form key={v} action={chooseTeamPath.bind(null, v)}>
+            <button aria-pressed={current === v} className={`${current === v ? "btn-primary" : "btn-secondary"} h-full w-full text-left`}>{current === v && <span aria-hidden>✓ </span>}{label}</button>
+          </form>
+        ))}
       </div>
       <p className="mt-2 text-[13px] text-muted">With automated matching you can still browse and join a team yourself until matching runs.</p>
     </div>
@@ -155,7 +158,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </> : <>
             <p className="mt-1 text-[15px] text-muted">Browse teams and people, or choose how you&apos;d like to get matched.</p>
             <div className="mt-4 flex flex-wrap gap-2"><Link href="/teams" className="btn-primary">Teams</Link><Link href="/people" className="btn-secondary">Find teammates</Link></div>
-            <TeamPathChoice />
+            <TeamPathChoice current={profile.placement_pref ?? (profile.looking_for_team ? null : "have")} />
           </>}
         </>)}
         {current === -1 && (<>

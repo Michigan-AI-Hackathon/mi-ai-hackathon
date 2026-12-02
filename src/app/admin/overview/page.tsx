@@ -101,7 +101,7 @@ export default async function Overview() {
       <section className="panel mt-6">
         <h2 className="font-heading text-xl font-semibold">Overnight stays</h2>
         <p className="mt-1 text-[15px] text-muted">
-          {HOTEL_BLOCK.name} block: about <strong className="text-ink">{rooms(wantRooms)}</strong> rooms for the {wantRooms} interested
+          {HOTEL_BLOCK.name} block: about <strong className="text-ink">{rooms(wantRooms)}</strong> {rooms(wantRooms) === 1 ? "room" : "rooms"} for the {wantRooms} interested
           {maybeRooms > 0 && <>, up to {rooms(wantRooms + maybeRooms)} counting {maybeRooms} maybes</>} ({HOTEL_BLOCK.perRoom} per room). Finished profiles only.
         </p>
         <div className="mt-6 grid gap-8 lg:grid-cols-2">
