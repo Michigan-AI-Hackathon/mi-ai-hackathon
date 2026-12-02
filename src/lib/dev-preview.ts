@@ -139,7 +139,8 @@ export function createMockClient(scenario: Scenario) {
   const rpcs: Record<string, unknown> = {
     my_conversations: db._convs,
     team_lock_problem: scenario === "team" ? "You need 4 people to lock in. Your team has 3." : null,
-    schools_for_email: db.schools,
+    // Like the real lookup for a umich.edu address: only the three UM campuses, not every school.
+    schools_for_email: db.schools.filter((x) => String(x.name).startsWith("University of Michigan")),
     admin_checkin_config: { open: true, token: "0123456789abcdef0123456789abcdef" },
     admin_source_stats: { direct: 61, sources: [
       { id: "s1", slug: "ross-welcome-week-table-a1b2c", name: "Ross Welcome Week table", event_date: "2026-09-02", active: true, signups: 47, finished: 39, paid: 31 },

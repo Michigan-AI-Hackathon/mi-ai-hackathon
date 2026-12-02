@@ -7,7 +7,7 @@ import { safeNext } from "@/lib/safe-next";
 import { stripe } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { money, priceFor, type Sponsorship } from "@/lib/pricing";
-import { AVATAR_KEYS, EVENT, HEARD_FROM, TRACKS, YEARS, currentFee } from "@/lib/config";
+import { AVATAR_KEYS, EVENT, HEARD_FROM, HOTEL_INTEREST, STAY_PLANS, TRACKS, YEARS, currentFee } from "@/lib/config";
 
 export type ActionResult = { error?: string; ok?: string } | null;
 
@@ -41,6 +41,11 @@ export async function saveProfile(_prev: ActionResult, form: FormData): Promise<
   const heardDetail = String(form.get("heard_detail") ?? "").trim().slice(0, 80);
   if (heard && !HEARD_FROM.some(([k]) => k === heard)) return { error: "Pick how you heard about us." };
   if (heard === "organization" && !heardDetail) return { error: "Tell us which club or organization." };
+  const stay = String(form.get("stay_plan") ?? "");
+  const hotel = String(form.get("hotel_interest") ?? "");
+  const asksHotel = stay === "hotel" || stay === "unsure";
+  if (stay && !STAY_PLANS.some(([k]) => k === stay)) return { error: "Pick where you plan to stay." };
+  if (hotel && !HOTEL_INTEREST.some(([k]) => k === hotel)) return { error: "Pick whether you want a hotel room." };
   const ownFolder = `/storage/v1/object/public/avatars/${user.id}/`;
   if (avatar && !AVATAR_KEYS.includes(avatar)
       && !(avatar.startsWith("https://") && avatar.includes(ownFolder))) return { error: "That picture isn't valid. Pick another." };
@@ -48,17 +53,24 @@ export async function saveProfile(_prev: ActionResult, form: FormData): Promise<
 
   const { data: current } = await supabase.from("profiles").select("onboarded_at, school_id").eq("id", user.id).single();
   if (!current?.onboarded_at && !heard) return { error: "Pick how you heard about us." };
+  if (!current?.onboarded_at && !stay) return { error: "Pick where you plan to stay." };
+  if (!current?.onboarded_at && asksHotel && !hotel) return { error: "Tell us if you want a spot in our hotel room block." };
   const update: Record<string, unknown> = {
     full_name, year, study_area, tracks,
     heard_from: heard || null, heard_detail: heard === "organization" ? heardDetail : null,
+    stay_plan: stay || null, hotel_interest: asksHotel ? hotel || null : null,
     skills: list("skills"), interests: list("interests"),
     bio: String(form.get("bio") ?? "").trim().slice(0, 100) || null,
-    looking_for_team: form.get("looking_for_team") === "on",
     pronouns: String(form.get("pronouns") ?? "").trim().slice(0, 30) || null,
-    placement_pref: ["place_me", "own_team"].includes(String(form.get("placement_pref"))) ? String(form.get("placement_pref")) : null,
     linkedin_url: linkedin || null,
     avatar_url: avatar || null,
   };
+  // Team discovery is a separate registration step. Leave existing preferences alone
+  // when someone is only completing or editing their profile.
+  if (form.has("looking_for_team")) {
+    update.looking_for_team = form.get("looking_for_team") === "on";
+    update.placement_pref = ["place_me", "own_team"].includes(String(form.get("placement_pref"))) ? String(form.get("placement_pref")) : null;
+  }
   const resume = String(form.get("resume_path") ?? "").trim();
   if (resume && !resume.startsWith(`${user.id}/`) || resume.includes("..")) return { error: "That resume isn't valid. Upload it again." };
   update.resume_path = resume || null;
@@ -81,8 +93,9 @@ export async function startCheckout() {
   const fee = currentFee();
   // The school's share comes from the database, worked out from the school on this student's verified profile.
   const { data: sponsor } = await supabase.rpc("my_sponsorship");
-  const sp = (sponsor as Sponsorship | null) ?? { subsidy_pct: 0 };
-  const quote = priceFor(fee.cents, sp.subsidy_pct);
+  type ReservedSponsorship = Sponsorship & { reservation_id?: string };
+  let sp: ReservedSponsorship = (sponsor as Sponsorship | null) ?? { subsidy_pct: 0 };
+  let quote = priceFor(fee.cents, sp.subsidy_pct);
 
   if (quote.dueCents === 0) {
     // Fully covered by the school: no Stripe. The database re-checks the sponsorship and records the claim.
@@ -95,6 +108,20 @@ export async function startCheckout() {
     redirect("/dashboard?claimed=1");
   }
 
+  // Hold a capped partial-discount seat before sending the student to Stripe.
+  // Full sponsorship is already claimed atomically above.
+  let reservationId: string | undefined;
+  if (quote.subsidyCents > 0) {
+    const { data, error } = await createAdminClient().rpc("reserve_partial_sponsorship", { p_user: user.id, p_base_cents: fee.cents });
+    if (error) {
+      console.error("Sponsorship reservation failed:", error.message);
+      redirect("/dashboard?sponsor=changed");
+    }
+    sp = (data as ReservedSponsorship | null) ?? { subsidy_pct: 0 };
+    quote = priceFor(fee.cents, sp.subsidy_pct);
+    reservationId = sp.reservation_id;
+  }
+
   // Prefer the configured site URL; the request's own Origin header is only a fallback for local development.
   const origin = process.env.NEXT_PUBLIC_SITE_URL ?? (await headers()).get("origin") ?? "";
   // Recorded on the payment by the Stripe webhook, so the sponsor's share is exact even if the tier is edited later.
@@ -104,6 +131,7 @@ export async function startCheckout() {
       base_cents: String(quote.baseCents), subsidy_pct: String(quote.subsidyPct), subsidy_cents: String(quote.subsidyCents),
       school_id: String(sp.school_id), tier: sp.tier ?? "",
     });
+    if (reservationId) metadata.sponsorship_reservation_id = reservationId;
   }
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
@@ -111,6 +139,7 @@ export async function startCheckout() {
     client_reference_id: user.id,
     metadata,
     payment_intent_data: { metadata },
+    expires_at: Math.floor(Date.now() / 1000) + (30 * 60),
     line_items: [{
       quantity: 1,
       price_data: {
@@ -185,12 +214,22 @@ export async function leaveTeam() { return rpcAction("leave_team", {}, "You left
 export async function setTeamLeader(userId: string) { return rpcAction("set_team_leader", { p_user: userId }, "Team leader changed."); }
 
 // Students who asked organizers to place them can switch to picking their own team (or back) without redoing their profile.
-export async function setPlacementPref(pref: "place_me" | "own_team"): Promise<ActionResult> {
+export async function setPlacementPref(pref: "place_me" | "own_team" | "have"): Promise<ActionResult> {
   const { supabase, user } = await getUserOrRedirect();
-  const { error } = await supabase.from("profiles").update({ placement_pref: pref }).eq("id", user.id);
+  const { error } = await supabase.from("profiles").update({
+    looking_for_team: pref !== "have",
+    placement_pref: pref === "have" ? null : pref,
+  }).eq("id", user.id);
   if (error) return { error: msg(error) };
   revalidatePath("/", "layout");
-  return { ok: pref === "place_me" ? "Organizers will place you." : "You'll pick your own team." };
+  return { ok: pref === "place_me" ? "Organizers will place you." : pref === "own_team" ? "You'll pick your own team." : "You're all set to create or join your team's space." };
+}
+
+// Form-action adapter for the post-payment team choice. Keeping the result-returning
+// action above lets existing interactive controls continue to show inline feedback.
+export async function chooseTeamPath(pref: "place_me" | "own_team" | "have", _form: FormData): Promise<void> {
+  void _form;
+  await setPlacementPref(pref);
 }
 
 // Leave the hackathon for good: off the team, then the login (and with it the profile, messages and points) is deleted.

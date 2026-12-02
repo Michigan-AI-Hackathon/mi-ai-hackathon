@@ -41,7 +41,7 @@ await db.exec(`
   alter table storage.objects enable row level security;
   create function storage.foldername(name text) returns text[] language sql immutable as $$ select string_to_array(name, '/') $$;
 `);
-for (const f of ["0001_init", "0002_schools", "0005_team_rules_avatars", "0008_admin", "0009_checkin_and_system_messages", "0010_signup_sources", "0011_campus_schools", "0014_matching", "0015_profile_fields", "0016_judging", "0017_points", "0018_help_replies", "0019_sponsorship"]) {
+for (const f of ["0001_init", "0002_schools", "0005_team_rules_avatars", "0008_admin", "0009_checkin_and_system_messages", "0010_signup_sources", "0011_campus_schools", "0014_matching", "0015_profile_fields", "0016_judging", "0017_points", "0018_help_replies", "0019_sponsorship", "20261118192925_reserve_sponsorship_seats"]) {
   try { await db.exec(read(f)); } catch (e) { console.log(`FAIL  migration ${f}: ${e.message}`); process.exit(1); }
 }
 await db.exec(`grant usage on schema public, auth to authenticated; grant all on all tables in schema public to authenticated; grant execute on function auth.uid() to authenticated;
@@ -121,6 +121,19 @@ await q(`update public.payments set status='refunded' where user_id=$1`, [m2]);
 ok("refunding one ticket (used m1 + w1, cap 2) still leaves none open", (await quote(m3)).subsidy_pct === 0);
 await q(`update public.school_sponsorship set seat_cap = 3`);
 ok("...and a cap of 3 then leaves one seat", (await quote(m3)).seats_left === 1);
+
+// A partial-discount checkout reserves its seat before charging, so concurrent
+// checkout sessions cannot promise more discounted tickets than were purchased.
+await authed(org);
+await db.exec(`select public.admin_set_school_sponsorship(${await school(WSU)}, 'B', 'Wayne sponsor', 1)`);
+await owner();
+const w2 = await student("w2@wayne.edu", WSU);
+const held = (await q(`select public.reserve_partial_sponsorship($1, 2000) as v`, [w1]))[0].v;
+const exhausted = (await q(`select public.reserve_partial_sponsorship($1, 2000) as v`, [w2]))[0].v;
+ok("a partial checkout reservation consumes the last capped seat", held.subsidy_pct === 50 && held.reservation_id && exhausted.subsidy_pct === 0);
+await q(`update public.sponsorship_reservations set expires_at = now() - interval '1 second' where id = $1`, [held.reservation_id]);
+const renewed = (await q(`select public.reserve_partial_sponsorship($1, 2000) as v`, [w1]))[0].v;
+ok("an expired partial checkout reservation releases the seat", renewed.subsidy_pct === 50 && renewed.reservation_id !== held.reservation_id);
 
 // editing a tier changes new quotes, not recorded payments
 await authed(org);

@@ -9,6 +9,7 @@ export type Profile = {
   is_admin: boolean; avatar_url: string | null; checked_in_at: string | null; signup_source: string | null;
   pronouns: string | null; resume_path: string | null; placement_pref: "place_me" | "own_team" | null; last_active_at: string | null;
   heard_from: string | null; heard_detail: string | null;
+  stay_plan: "hotel" | "overnight" | "home" | "unsure" | null; hotel_interest: "yes" | "maybe" | "no" | null;
 };
 
 // Signed-in student + their profile. Sends them to login/onboarding if needed.

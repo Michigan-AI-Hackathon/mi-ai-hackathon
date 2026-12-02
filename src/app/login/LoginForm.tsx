@@ -84,6 +84,7 @@ export default function LoginForm() {
         value={email} onChange={(e) => setEmail(e.target.value)} aria-describedby={error ? "err" : undefined} />
       {error && <p id="err" role="alert" className="mt-2 text-sm text-danger">{error}</p>}
       <button className="btn-primary mt-5 w-full py-3" disabled={busy}>{busy ? "Sending…" : "Email me a link"}</button>
+      <p className="mt-3 text-[13px] text-muted">No password to remember or reset. New here? This same step creates your account.</p>
     </form>
   ) : (
     <div className="mt-8">

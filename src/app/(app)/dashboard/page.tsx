@@ -6,7 +6,7 @@ import Banners from "@/components/Banners";
 import PlacementNotice from "@/components/PlacementNotice";
 import PromoRedeem from "@/components/PromoRedeem";
 import { SeatPips } from "@/components/Seats";
-import { startCheckout } from "@/app/actions";
+import { chooseTeamPath, startCheckout } from "@/app/actions";
 import { EVENT, LOCK_DEADLINE_LABEL, currentFee } from "@/lib/config";
 import { money, priceFor, type Sponsorship } from "@/lib/pricing";
 import { requireStudent } from "@/lib/session";
@@ -24,6 +24,20 @@ function Step({ n, done, current, title, last, children }: { n: number; done: bo
         {children && <div className="mt-1.5 text-[15px] leading-relaxed text-muted">{children}</div>}
       </div>
     </li>
+  );
+}
+
+function TeamPathChoice() {
+  return (
+    <div className="mt-5 border-t border-line pt-5">
+      <h3 className="font-heading text-lg font-semibold">How would you like to find a team?</h3>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <form action={chooseTeamPath.bind(null, "place_me")}><button className="btn-secondary h-full w-full text-left">Automated team matching</button></form>
+        <form action={chooseTeamPath.bind(null, "own_team")}><button className="btn-secondary h-full w-full text-left">I&apos;ll find my own</button></form>
+        <form action={chooseTeamPath.bind(null, "have")}><button className="btn-secondary h-full w-full text-left">I already have teammates</button></form>
+      </div>
+      <p className="mt-2 text-[13px] text-muted">With automated matching you can still browse and join a team yourself until matching runs.</p>
+    </div>
   );
 }
 
@@ -49,6 +63,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   // What this student's school covers (worked out in the database from their verified school).
   const { data: sponsorData } = paid ? { data: null } : await supabase.rpc("my_sponsorship");
   const quote = priceFor(fee.cents, ((sponsorData as Sponsorship | null)?.subsidy_pct) ?? 0);
+  const sponsorship = sponsorData as Sponsorship | null;
   const covered = quote.subsidyCents > 0;
   const free = quote.dueCents === 0;
   const payLabel = free ? "Claim your free spot" : `Pay ${money(quote.dueCents)}`;
@@ -74,7 +89,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     </div>
   );
   const first = profile.full_name?.split(" ")[0] ?? "there";
-  const flags = [paid, !!team, !!team?.locked_at];
+  const teamComplete = !!team?.locked_at;
+  const flags = [true, paid, teamComplete];
   const current = flags.findIndex((f) => !f);
 
   return (
@@ -116,32 +132,36 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {pass && <div className="mb-6 lg:hidden">{pass}</div>}
 
       <section className="rise mb-6 rounded-2xl border-2 border-ink bg-card p-6 sm:p-8" aria-labelledby="next-h">
-        {current === 0 && (<>
+        {current === 1 && (<>
           {covered ? (<>
+            <p className="eyebrow text-muted">School sponsorship</p>
             <h2 id="next-h" className="mt-1 font-heading text-2xl font-bold">{free ? "Your school covers your registration" : `Your school covers ${money(quote.subsidyCents)} of your registration`}</h2>
-            <p className="mt-1 text-[15px] text-muted">{free ? <>The {money(quote.baseCents)} fee is paid for. You don&apos;t owe anything.</> : <>The fee is {money(quote.baseCents)}. You pay {money(quote.dueCents)}.</>}</p>
+            <p className="mt-1 text-[15px] text-muted">{sponsorship?.label ? `${sponsorship.label}: ` : ""}{free ? <>The {money(quote.baseCents)} fee is paid for. You don&apos;t owe anything.</> : <>The fee is {money(quote.baseCents)}. You pay {money(quote.dueCents)}.</>}</p>
           </>) : (
             <>
-              <h2 id="next-h" className="mt-1 font-heading text-2xl font-bold">Pay the {fee.label} registration fee</h2>
-              <p className="mt-1 text-[15px] text-muted">No team needed to get your spot.</p>
+              <h2 id="next-h" className="mt-1 font-heading text-2xl font-bold">Complete payment</h2>
+              <p className="mt-1 text-[15px] text-muted">Your {fee.label} registration fee reserves your spot. No team needed.</p>
             </>
           )}
           <form action={startCheckout} className="mt-4"><PayButton label={payLabel} pendingLabel={free ? "Claiming…" : undefined} /></form>
           {!covered && <p className="mt-3 text-[13px] text-muted">*School-level discount applied automatically if your school covers it.</p>}
           {!free && <PromoRedeem />}
         </>)}
-        {current === 1 && (<>
-          <h2 id="next-h" className="mt-1 font-heading text-2xl font-bold">Get on a team of 4</h2>
-          <div className="mt-4 flex flex-wrap gap-2"><Link href="/teams" className="btn-primary">Teams</Link><Link href="/people" className="btn-secondary">Find teammates</Link></div>
-        </>)}
         {current === 2 && (<>
-          <h2 id="next-h" className="mt-1 font-heading text-2xl font-bold">Lock in your team</h2>
-          <p className="mt-1 text-[15px] text-muted">Deadline: {settings?.lock_deadline ? new Date(settings.lock_deadline).toLocaleDateString(undefined, { month: "long", day: "numeric" }) : LOCK_DEADLINE_LABEL.toLowerCase()}.</p>
-          <div className="mt-4"><Link href="/team" className="btn-primary">My team</Link></div>
+          <h2 id="next-h" className="mt-1 font-heading text-2xl font-bold">{team ? "Finish your team" : "Find your team"}</h2>
+          {team ? <>
+            <p className="mt-1 text-[15px] text-muted">{teamSize} of 4 teammates are on {team.name}. Add the remaining people, then lock in your team.</p>
+            <div className="mt-4"><Link href="/team" className="btn-primary">My team</Link></div>
+          </> : <>
+            <p className="mt-1 text-[15px] text-muted">Browse teams and people, or choose how you&apos;d like to get matched.</p>
+            <div className="mt-4 flex flex-wrap gap-2"><Link href="/teams" className="btn-primary">Teams</Link><Link href="/people" className="btn-secondary">Find teammates</Link></div>
+            <TeamPathChoice />
+          </>}
         </>)}
         {current === -1 && (<>
           <h2 id="next-h" className="mt-1 font-heading text-2xl font-bold">You&apos;re all set</h2>
-          <div className="mt-4"><Link href="/messages" className="btn-primary">Team chat</Link></div>
+          {!team?.locked_at && <p className="mt-1 text-[15px] text-muted">Lock in your team by {settings?.lock_deadline ? new Date(settings.lock_deadline).toLocaleDateString(undefined, { month: "long", day: "numeric" }) : LOCK_DEADLINE_LABEL.toLowerCase()}.</p>}
+          <div className="mt-4 flex flex-wrap gap-2"><Link href="/team" className="btn-primary">My team</Link><Link href="/messages" className="btn-secondary">Team chat</Link></div>
         </>)}
       </section>
 
@@ -149,10 +169,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <section className="panel rise p-6 sm:p-8" style={{ "--i": 2 } as React.CSSProperties}>
           <h2 className="mb-7 font-heading text-xl font-semibold">Checklist</h2>
           <ol>
-            <Step n={1} done={paid} current={current === 0} title={paid ? "Registration paid" : free ? "Claim your free spot" : `Pay the ${covered ? money(quote.dueCents) : fee.label} registration fee`}>
-              {paid ? <>Paid {new Date(profile.paid_at!).toLocaleDateString()}.</> : free ? <>Your school covers the fee.</> : <>Non-refundable.</>}
+            <Step n={1} done current={false} title="Build your profile">
+              Profile complete. <Link href="/onboarding" className="link-draw text-ink">Edit profile</Link>
             </Step>
-            <Step n={2} done={!!team} current={current === 1} title={team ? `On team ${team.name}` : "Join or create a team"}>
+            <Step n={2} done={paid} current={current === 1} title={paid ? "Payment complete" : free ? "Complete payment — your spot is free" : "Complete payment"}>
+              {paid ? <>Paid {new Date(profile.paid_at!).toLocaleDateString()}.</> : covered ? <>School sponsorship covers {money(quote.subsidyCents)}.</> : <>Your registration fee is {fee.label}.</>}
+            </Step>
+            <Step n={3} done={teamComplete} current={current === 2} last title={teamComplete ? `Team ${team?.name} locked in` : team ? `Finish team ${team.name}` : "Find your team"}>
               {team && (
                 <div className="mt-1 space-y-3">
                   <ul className="flex flex-wrap gap-2">
@@ -164,9 +187,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   <div className="flex flex-wrap items-center gap-4"><SeatPips filled={teamSize} /><Link href="/team" className="link-draw font-medium text-ink">My team</Link></div>
                 </div>
               )}
-            </Step>
-            <Step n={3} done={!!team?.locked_at} current={current === 2} last title={team?.locked_at ? "Team locked in" : "Lock in your team"}>
-              {team?.locked_at ? null : "Needs all 4 people."}
             </Step>
           </ol>
         </section>

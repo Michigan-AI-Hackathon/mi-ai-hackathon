@@ -96,3 +96,17 @@ export const HEARD_FROM = [
   ["flyer", "Flyer or table at an event"],
   ["other", "Somewhere else"],
 ] as const;
+
+// Overnight plans, asked at registration so organizers can size the hotel room block.
+export const STAY_PLANS = [
+  ["hotel", "Staying at a hotel"],
+  ["overnight", "Hacking overnight at the venue"],
+  ["home", "Going home each night"],
+  ["unsure", "Not sure yet"],
+] as const;
+export const HOTEL_INTEREST = [
+  ["yes", "Yes, I'm interested"],
+  ["maybe", "Maybe"],
+  ["no", "No thanks"],
+] as const;
+export const HOTEL_BLOCK = { name: "Courtyard Marriott", perRoom: 4, room: "a queen room with 2 beds" } as const;

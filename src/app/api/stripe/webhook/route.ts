@@ -23,6 +23,13 @@ export async function POST(req: Request) {
   const num = (v: string | undefined) => { const n = Number(v); return v && Number.isInteger(n) && n >= 0 ? n : null; };
   async function markPaid(userId: string | null | undefined, paymentIntent: string | null | undefined, sessionId: string | null, amount: number, meta?: Stripe.Metadata | null) {
     if (!userId || !paymentIntent) return null;
+    const reservationId = meta?.sponsorship_reservation_id;
+    if (reservationId) {
+      const { error } = await db.rpc("claim_partial_sponsored_payment", {
+        p_user: userId, p_payment_intent: paymentIntent, p_session_id: sessionId, p_amount_cents: amount, p_reservation_id: reservationId,
+      });
+      return error?.message ?? null;
+    }
     const { error } = await db.from("payments").upsert(
       {
         user_id: userId, payment_intent: paymentIntent, stripe_session_id: sessionId ?? paymentIntent, amount_cents: amount,

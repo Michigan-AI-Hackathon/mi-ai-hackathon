@@ -1,6 +1,7 @@
 import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
 import { requireAdmin } from "@/lib/admin";
+import { HOTEL_BLOCK, HOTEL_INTEREST, STAY_PLANS } from "@/lib/config";
 
 type Stats = {
   signed_up: number; profiles_done: number; paid: number; revenue_cents: number; teams: number; locked_teams: number; on_team: number;
@@ -35,7 +36,10 @@ function Bars({ rows, max }: { rows: { name: string; n: number }[]; max?: number
 
 export default async function Overview() {
   const { supabase } = await requireAdmin();
-  const { data, error } = await supabase.rpc("admin_stats");
+  const [{ data, error }, { data: stays }] = await Promise.all([
+    supabase.rpc("admin_stats"),
+    supabase.from("profiles").select("stay_plan, hotel_interest").not("onboarded_at", "is", null).eq("is_admin", false).limit(10000),
+  ]);
   if (error || !data) return <p role="alert" className="text-danger">Couldn&apos;t load statistics: {error?.message}</p>;
   const s = data as Stats;
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "–");
@@ -48,6 +52,11 @@ export default async function Overview() {
   });
   const total = series.reduce((n, d) => n + d.n, 0);
   const maxDay = Math.max(1, ...series.map((d) => d.n));
+  const stayRows = (stays ?? []) as { stay_plan: string | null; hotel_interest: string | null }[];
+  const stayBars = STAY_PLANS.map(([k, l]) => ({ name: l, n: stayRows.filter((r) => r.stay_plan === k).length }));
+  const hotelBars = HOTEL_INTEREST.map(([k, l]) => ({ name: l, n: stayRows.filter((r) => r.hotel_interest === k).length }));
+  const wantRooms = hotelBars[0].n, maybeRooms = hotelBars[1].n;
+  const rooms = (n: number) => Math.ceil(n / HOTEL_BLOCK.perRoom);
   const funnel = [["Signed up", s.signed_up], ["Finished profile", s.profiles_done], ["Paid", s.paid], ["On a team", s.on_team]] as [string, number][];
 
   return (
@@ -88,6 +97,18 @@ export default async function Overview() {
           </ul>
         </section>
       </div>
+
+      <section className="panel mt-6">
+        <h2 className="font-heading text-xl font-semibold">Overnight stays</h2>
+        <p className="mt-1 text-[15px] text-muted">
+          {HOTEL_BLOCK.name} block: about <strong className="text-ink">{rooms(wantRooms)}</strong> rooms for the {wantRooms} interested
+          {maybeRooms > 0 && <>, up to {rooms(wantRooms + maybeRooms)} counting {maybeRooms} maybes</>} ({HOTEL_BLOCK.perRoom} per room). Finished profiles only.
+        </p>
+        <div className="mt-6 grid gap-8 lg:grid-cols-2">
+          <section><h3 className="mb-4 text-sm font-semibold text-muted">Where they plan to stay</h3><Bars rows={stayBars} /></section>
+          <section><h3 className="mb-4 text-sm font-semibold text-muted">Interest in the room block</h3><Bars rows={hotelBars} /></section>
+        </div>
+      </section>
 
       <details className="panel mt-6 group">
         <summary className="cursor-pointer font-heading text-xl font-semibold">Breakdowns by school and track</summary>
