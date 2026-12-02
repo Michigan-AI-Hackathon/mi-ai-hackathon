@@ -109,6 +109,12 @@ export default function ProfileForm({ profile, schools, isNew, next }: { profile
         <div className="flex items-center justify-between">
           <a href={isNew ? "/" : "/dashboard"} className="font-heading text-[17px] font-bold">Michigan AI Hackathon</a>
           {!isNew && <a href="/dashboard" className="link-draw text-sm text-muted hover:text-ink">Back to dashboard</a>}
+          {isNew && (
+            <form action="/auth/signout" method="post" className="flex items-center gap-2 text-sm text-muted">
+              <span className="hidden sm:inline">Signed in as {profile.email}</span>
+              <button className="link-draw min-h-11 hover:text-ink">Sign out</button>
+            </form>
+          )}
         </div>
 
         {isNew && <ol className="mt-8 flex gap-2" aria-label="Registration progress">
